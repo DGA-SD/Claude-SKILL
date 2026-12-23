@@ -37,6 +37,7 @@ ICONS = {
     '✓': ('✓', (39, 174, 96), True),
     '❌': ('✗', (192, 57, 43), True),    # red cross
     '✗': ('✗', (192, 57, 43), True),
+    '⚑': ('⚑', (216, 138, 30), True),   # amber flag — ปักธง/ต้องตรวจ
 }
 _ICON_RE = re.compile('(' + '|'.join(re.escape(k) for k in ICONS) + ')')
 
@@ -55,6 +56,13 @@ def set_run_font(run, size=16, bold=False, color=None, font=FONT):
     rfonts.set(qn('w:ascii'), font)
     rfonts.set(qn('w:hAnsi'), font)
     rfonts.set(qn('w:cs'), font)
+    # Thai is a complex script: Word sizes and bolds it with szCs / bCs, not
+    # sz / b. Without these the Thai text falls back to the 11pt docDefault.
+    szcs = OxmlElement('w:szCs')
+    szcs.set(qn('w:val'), str(int(size * 2)))
+    rpr.append(szcs)
+    if bold:
+        rpr.append(OxmlElement('w:bCs'))
 
 
 def _emit(p, text, size, bold, color):
@@ -169,6 +177,9 @@ def main():
     normal.font.name = FONT
     normal.font.size = Pt(16)
     normal.element.rPr.rFonts.set(qn('w:cs'), FONT)
+    normal_szcs = OxmlElement('w:szCs')
+    normal_szcs.set(qn('w:val'), '32')
+    normal.element.rPr.append(normal_szcs)
 
     BLUE_D, BLUE = (31, 61, 92), (46, 92, 138)
     GREY = (90, 90, 90)
@@ -203,9 +214,14 @@ def main():
             p.style = doc.styles['List Bullet']
             for r in p.runs:
                 set_run_font(r, 16, r.bold)
-        elif len(s) > 2 and s[0].isdigit() and s[1] == '.':
-            p = add_para(doc, s[s.index('.') + 1:].strip(), 16, space_after=3)
+        elif re.match(r'\d{1,3}\.\s+\S', s):
+            # Keep the number as typed: literal text never renumbers across lists.
+            # The required space keeps decimals such as "3.5 ..." out of this branch.
+            num, text = s.split('.', 1)
+            p = add_para(doc, f"{num}.\t{text.strip()}", 16, space_after=3)
             p.paragraph_format.left_indent = Pt(20)
+            p.paragraph_format.first_line_indent = Pt(-18)
+            p.paragraph_format.tab_stops.add_tab_stop(Pt(20))
         elif s.startswith('*') and s.endswith('*') and not s.startswith('**'):
             add_para(doc, s.strip('*'), 14, color=GREY, space_after=6)
         else:
